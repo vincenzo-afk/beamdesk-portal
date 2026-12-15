@@ -112,3 +112,5 @@ jobs:
           }
       - name: Build Windows host release artifact
         run: dotnet build windows-host-agent/BeamDesk.HostAgent/BeamDesk.HostAgent.csproj --configuration Release --nologo
+      - name: Test Windows host (desktop-capture tests need an interactive session and run locally)
+        run: dotnet test windows-host-agent/BeamDesk.HostAgent.Tests/BeamDesk.HostAgent.Tests.csproj --configuration Release --nologo --filter "Category!=Desktop"

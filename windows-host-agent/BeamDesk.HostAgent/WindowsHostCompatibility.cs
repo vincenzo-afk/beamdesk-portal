@@ -1,9 +1,9 @@
 namespace BeamDesk.HostAgent;
 
 /// <summary>
-/// Deliberately conservative preflight for the attended Windows host. A future
-/// native adapter must pass its own GraphicsCaptureSession support check before
-/// returning <c>true</c> for capture availability.
+/// Deliberately conservative preflight for the attended Windows host. The caller
+/// passes the GraphicsCaptureSession support check and a VP8 encoder probe before
+/// reporting capture as available.
 /// </summary>
 public sealed record WindowsHostCompatibility(
     bool CanJoinSupport,
@@ -27,7 +27,7 @@ public sealed record WindowsHostCompatibility(
         if (!nativeCaptureAdapterAvailable)
             return new(true, false, false, "This Windows build does not yet contain the attended Windows Graphics Capture adapter, so view and control requests are refused safely.");
         if (!nativeInputAdapterAvailable)
-            return new(true, true, false, "Screen viewing can be started after the system picker, but this build does not contain the separately approved Windows input adapter.");
-        return new(true, true, true, "This interactive Windows desktop is eligible for attended BeamDesk support. The system capture picker must still approve the selected display.");
+            return new(true, true, false, "Screen viewing can be approved, but this build does not contain the separately approved Windows input adapter.");
+        return new(true, true, true, "This interactive Windows desktop is eligible for attended BeamDesk support. You still choose and approve each display before anything is shared.");
     }
 }

@@ -1,21 +1,52 @@
-# BeamDesk Windows Host Agent — Feature 3
+# BeamDesk Windows Host Agent
 
-This WPF project is the **attended-support host shell**. It joins the public support-code portal, polls for role-scoped session state, and presents separate local approval controls for screen viewing and keyboard/mouse control. It contains **no screen capture or input injection implementation yet**; those are later, separately tested features.
+This WPF app is the attended-support host for Windows 10 (version 1903 or later) and Windows 11. The person at the PC enters a support code, then approves screen viewing and remote control separately. They can pause control or end the session at any time.
 
-The current source includes a compatibility preflight. It refuses noninteractive desktops, Windows services, and pre-Windows-10 systems. Until the future Windows Graphics Capture and separately approved `SendInput` adapters are built and tested on a bound Windows machine, it also deliberately refuses view and control approvals rather than acknowledging capabilities that this build cannot provide.
+## What it does
 
-## Security behavior
+| Step | Behavior |
+|---|---|
+| Join | Enter the support code. Joining shares nothing. |
+| View request | A local panel asks which display to share. Nothing is captured until **Approve screen view** is clicked. Windows draws its own yellow capture border around the shared display for as long as it is shared. |
+| Streaming | Windows Graphics Capture → VP8 (libvpx) → WebRTC with DTLS-SRTP, using SIPSorcery. The browser operator sends the offer and the host only answers. Short-lived TURN credentials from the portal are used when the deployment has them; otherwise the connection is direct-only. |
+| Control request | A separate panel asks for keyboard and mouse control. Input is applied with `SendInput` only while the portal *and* the local app both show `CONTROL_ACTIVE`. |
+| Pause / end | Pausing control stops input locally before the network round-trip. Every held key and mouse button is released. Ending the session, or any state other than `CONTROL_ACTIVE`, does the same, and losing view approval stops capture and the stream. |
 
-The user at the Windows PC enters the support code locally. Joining does not share content. A view request activates a local screen-sharing approval panel; a control request activates a separate local remote-control panel. The host can deny either request and can end the session locally. The code deliberately has no unattended startup, background service, UAC/secure-desktop handling, or persisted credentials.
+## Safety boundaries
 
-## Build on Windows
+- **Display selection, not the system picker.** The person chooses a whole display in BeamDesk's own approval panel, and capture uses `CreateForMonitor`. The Windows picker can return a window, and its result doesn't say which monitor was chosen, so pointer input couldn't be confined to what the operator sees. Windows still shows its capture border, so sharing stays visible outside BeamDesk.
+- **Pointer confinement.** Normalized pointer positions are clamped to the shared display, so the operator can't reach another monitor.
+- **Key allow-list.** Only allow-listed `KeyboardEvent.code` values are injected, using scan codes. The Windows logo keys are refused. Ctrl+Alt+Del and the secure desktop can't be reached by `SendInput`.
+- **No elevation.** The app runs `asInvoker` with no `uiAccess`. Windows UIPI therefore blocks input to elevated windows (for example a UAC prompt), and the host reports the refusal.
+- **Replay protection.** Input batches with a stale or replayed sequence number are dropped.
+- **HTTPS only.** The portal URL must be HTTPS. Plain HTTP is accepted only for a loopback address during development.
+- **Fail closed.** If capture or the encoder can't start before approval, the request stays pending. If media setup fails after the portal recorded the approval, the session is ended. The app has no unattended mode, service, or persisted credentials.
 
-Install the .NET 8 SDK on Windows, then run:
+## Build, test and run
+
+Requires the .NET 8 SDK on x64 Windows.
 
 ```powershell
+dotnet build .\BeamDesk.HostAgent\BeamDesk.HostAgent.csproj -c Release
+dotnet test  .\BeamDesk.HostAgent.Tests\BeamDesk.HostAgent.Tests.csproj -c Release
 $env:BEAMDESK_PORTAL_URL = "https://your-portal.example/"
-dotnet build .\BeamDesk.HostAgent\BeamDesk.HostAgent.csproj
-dotnet run --project .\BeamDesk.HostAgent\BeamDesk.HostAgent.csproj
+dotnet run --project .\BeamDesk.HostAgent\BeamDesk.HostAgent.csproj -c Release
 ```
 
-The agent must be code-signed before public distribution. The current Linux development environment cannot compile or run a Windows WPF executable, so final host-agent validation must happen on a Windows development machine or attached Windows workspace.
+The unit tests cover input gating, sequence replay, held-key release, pointer clamping across monitors, the key allow-list, the SSE parser, the portal URL rule and the compatibility preflight. Two tests marked `Category=Desktop` capture a real frame and VP8-encode it. They need an interactive desktop, so CI skips them with `--filter "Category!=Desktop"`.
+
+Set `BEAMDESK_HOST_LOG` to a file path to record connection steps. Tokens, SDP and input contents are never logged.
+
+## End-to-end acceptance run
+
+[`e2e/`](e2e/) drives the real app through UI Automation, with headless Chrome as the operator. It covers joining, view approval, live video arriving in the browser, control approval, the remote pointer landing at the display centre, pause blocking further input, and ending the session.
+
+```powershell
+pnpm start                       # in the repository root, portal on 127.0.0.1:4173
+cd windows-host-agent\e2e; npm install
+node e2e.mjs ..\BeamDesk.HostAgent\bin\Release\net8.0-windows10.0.19041.0\win-x64\BeamDesk.HostAgent.exe
+```
+
+This run moves the real mouse pointer of the PC. Set `BEAMDESK_E2E_BROWSER` if Chrome is not in its default location.
+
+The agent must be code-signed before public distribution.

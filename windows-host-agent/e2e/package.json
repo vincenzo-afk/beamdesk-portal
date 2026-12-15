@@ -1,0 +1,8 @@
+{
+  "name": "beamdesk-windows-host-e2e",
+  "private": true,
+  "type": "module",
+  "description": "Interactive-desktop acceptance run for the Windows host. Not part of CI.",
+  "scripts": { "e2e": "node e2e.mjs" },
+  "devDependencies": { "puppeteer-core": "^23.11.1" }
+}

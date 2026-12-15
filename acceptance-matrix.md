@@ -12,7 +12,7 @@ BeamDesk is an **attended-only** product. This matrix differentiates automated v
 | TURN credential issue path | Portal and Linux tests: consent gate, expiry bound, missing-secret failure | Passing, relay not yet deployed | Install CoTURN, configure the protected shared secret, and force relay-only connectivity. |
 | Linux Wayland view/control | Rust tests: portal approval gates and PipeWire/WebRTC graph construction | Build verified | Test GNOME and KDE Wayland compositor dialogs, PipeWire stream, and RemoteDesktop/EIS control. |
 | Linux X11 view/control | Rust tests: capability selection, inaccessible-display failure, X11 media graph, strict XTEST mapping | Build verified | Run inside a logged-in Xorg session with the inherited `DISPLAY` and validate view, control revoke, and pressed-key cleanup. |
-| Windows 10/11 view/control | WPF host source scaffold and compatibility contract | Pending Windows environment | Build and test Windows Graphics Capture plus attended `SendInput` on Windows 10 version 1903+ and Windows 11. |
+| Windows 10/11 view/control | xUnit (33): input gating, replay, held-key release, pointer clamping, key allow-list, SSE, real Graphics Capture + VP8 encode. UI-Automation E2E (`windows-host-agent/e2e`): join → approve view → live 1920×1080 video in Chrome → approve control → pointer lands at display centre → pause blocks input → end | Passing on Windows 10 22H2 (single display, direct connectivity) | Repeat on Windows 11, on a multi-monitor/mixed-DPI desktop, across two separate networks with TURN relay, and confirm a UAC prompt refuses remote input. |
 
 ## Current test commands
 

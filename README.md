@@ -8,7 +8,7 @@ BeamDesk is a development-stage remote-support product built around a public one
 |---|---|
 | Portal | Node.js/Express implementation with session lifecycle, real-time role-scoped chat, audit, rate controls, WebRTC signaling relay, input validation, and health checks. |
 | Linux host | Rust implementation with Wayland portal/PipeWire and guarded X11 foundations; real interactive-desktop acceptance tests remain required. |
-| Windows host | WPF approval shell is present. Windows Graphics Capture and attended `SendInput` validation require the connected Windows 10/11 development environment. |
+| Windows host | Windows Graphics Capture, VP8/WebRTC streaming and attended `SendInput` control are implemented. Unit tests and a real-desktop end-to-end run pass on Windows 10 22H2. |
 | License | [MIT](LICENSE). |
 
 ## Table of contents
@@ -43,7 +43,7 @@ flowchart LR
   P -->|role-scoped SSE| H
   O <-->|WebRTC direct or authenticated TURN| H
   H --> W[Wayland portal + PipeWire\nor checked X11 backend]
-  H --> X[Windows capture/input adapter\nrequires Windows validation]
+  H --> X[Windows capture/input adapter\nGraphics Capture + SendInput]
 ```
 
 The portal is the state and signaling boundary; it does not receive desktop video frames. After view approval, peers exchange opaque WebRTC offer, answer, and ICE candidate envelopes. The optional TURN configuration endpoint issues role-scoped credentials only for a currently consented session. [1]
@@ -52,7 +52,7 @@ The portal is the state and signaling boundary; it does not receive desktop vide
 
 | Environment | Current path | Status |
 |---|---|---|
-| Windows 10/11 interactive desktop | WPF approval interface; planned Windows Graphics Capture and attended input adapter. | Requires Windows build and real-device validation. |
+| Windows 10/11 interactive desktop | Windows Graphics Capture of a locally selected display, VP8 over WebRTC, `SendInput` confined to that display. | Verified on Windows 10; Windows 11 and multi-monitor checks remain. |
 | Linux Wayland with ScreenCast and RemoteDesktop portals | XDG portals → PipeWire → GStreamer WebRTC; portal-mediated input. | Native foundation implemented; requires GNOME/KDE real-desktop validation. |
 | Linux X11 with capture and XTEST support | Local display verification → `ximagesrc` → GStreamer WebRTC; checked XTEST input. | Native foundation implemented; requires Xorg real-desktop validation. |
 | Headless or unsupported desktop | No capture or control backend. | Fails closed. |
@@ -98,7 +98,7 @@ The agent asks the person at the host computer for an affirmative local view con
 
 ### Windows host
 
-The Windows WPF project is in `windows-host-agent/BeamDesk.HostAgent`. Build it on Windows with the .NET SDK described in [windows-host-agent/README.md](windows-host-agent/README.md). The current code is an attended approval shell; it must not be represented as a tested capture or input implementation until it is built and validated on Windows 10/11.
+The Windows WPF project is in `windows-host-agent/BeamDesk.HostAgent`. Build it on Windows with the .NET SDK described in [windows-host-agent/README.md](windows-host-agent/README.md). It captures a display the person selects, streams it over WebRTC, and applies remote input only while control is approved. Unit tests and the UI-Automation end-to-end run are described there.
 
 ## Configuration
 
@@ -149,7 +149,7 @@ cd ..
 BEAMDESK_SMOKE_URL="http://127.0.0.1:4173/" pnpm smoke
 ```
 
-The test suites cover portal authorization, chat authorization and retention, approval state transitions, session expiry, audit access, input validation, abuse limits, TURN failure handling, Linux capability selection, input mapping, and native media-graph construction. They do not prove interactive desktop integration. Use the [acceptance matrix](acceptance-matrix.md) for required Windows, Wayland, X11, and relay real-device tests.
+The test suites cover portal authorization, chat authorization and retention, approval state transitions, session expiry, audit access, input validation, abuse limits, TURN failure handling, Linux capability selection, input mapping, native media-graph construction, and the Windows host's input gating, key allow-list, pointer confinement, and real display capture. They do not prove interactive desktop integration. Use the [acceptance matrix](acceptance-matrix.md) for required Windows, Wayland, X11, and relay real-device tests.
 
 ## Verification ledger
 
@@ -168,7 +168,7 @@ The current feature-by-feature local audit, corrected findings, exact commands, 
 ├── test/                    # Node built-in portal regression tests
 ├── scripts/smoke.mjs        # Health-check smoke utility
 ├── linux-host-agent/        # Rust Wayland/X11 host implementation
-├── windows-host-agent/      # WPF attended-host approval shell
+├── windows-host-agent/      # WPF attended host: capture, WebRTC, SendInput, tests, e2e
 ├── render.yaml              # Render portal Blueprint
 ├── compatibility-matrix.md  # Supported desktop policy
 ├── acceptance-matrix.md     # Automated and real-device acceptance evidence
@@ -177,7 +177,7 @@ The current feature-by-feature local audit, corrected findings, exact commands, 
 
 ## Roadmap and validation
 
-The next release-critical work is deployment-connected: provision and test a persistent CoTURN relay, validate the Linux host on GNOME/KDE Wayland and X11, and implement and test Windows Graphics Capture plus attended input on a connected Windows 10/11 desktop. The exact verification scenarios are recorded in [acceptance-matrix.md](acceptance-matrix.md).
+The next release-critical work is deployment-connected: provision and test a persistent CoTURN relay, validate the Linux host on GNOME/KDE Wayland and X11, and repeat the Windows host checks on Windows 11 and a multi-monitor desktop. The exact verification scenarios are recorded in [acceptance-matrix.md](acceptance-matrix.md).
 
 ## Contributing and security
 
