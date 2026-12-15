@@ -4,3 +4,7 @@ linux-host-agent/target/
 .env.*
 !.env.example
 *.log
+
+# .NET build output
+windows-host-agent/**/bin/
+windows-host-agent/**/obj/
