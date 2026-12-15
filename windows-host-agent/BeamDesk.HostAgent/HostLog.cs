@@ -19,3 +19,30 @@ public static class HostLog
         }
     }
 }
+
+/// <summary>Forwards SIPSorcery's ICE/DTLS logging to the host log when BEAMDESK_HOST_LOG_VERBOSE=1.</summary>
+public sealed class HostLogLoggerFactory : Microsoft.Extensions.Logging.ILoggerFactory
+{
+    public static void InstallIfRequested()
+    {
+        if (Environment.GetEnvironmentVariable("BEAMDESK_HOST_LOG_VERBOSE") == "1")
+            SIPSorcery.LogFactory.Set(new HostLogLoggerFactory());
+    }
+
+    public Microsoft.Extensions.Logging.ILogger CreateLogger(string categoryName) => new Logger(categoryName);
+    public void AddProvider(Microsoft.Extensions.Logging.ILoggerProvider provider) { }
+    public void Dispose() { }
+
+    private sealed class Logger(string category) : Microsoft.Extensions.Logging.ILogger
+    {
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(Microsoft.Extensions.Logging.LogLevel level) => level >= Microsoft.Extensions.Logging.LogLevel.Debug;
+        public void Log<TState>(Microsoft.Extensions.Logging.LogLevel level, Microsoft.Extensions.Logging.EventId id, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            var text = formatter(state, exception);
+            // Never record SDP bodies or credentials even in verbose mode.
+            if (text.Contains("a=ice-pwd", StringComparison.Ordinal) || text.Contains("credential", StringComparison.OrdinalIgnoreCase)) return;
+            HostLog.Write($"[{level}] {category.Split('.').Last()}: {text}");
+        }
+    }
+}

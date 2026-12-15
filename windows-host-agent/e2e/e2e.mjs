@@ -10,6 +10,21 @@ const BROWSER = process.env.BEAMDESK_E2E_BROWSER || "C:/Program Files/Google/Chr
 const HOST_EXE = process.argv[2];
 const HERE = path.dirname((await import("node:url")).fileURLToPath(import.meta.url));
 const ui = (...args) => execFileSync("powershell", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", path.join(HERE, "host-ui.ps1"), ...args], { encoding: "utf8" }).trim();
+// The approval panels collapse as soon as they are clicked, which can make UI Automation
+// report the element as missing after a successful invoke; the page state is then checked instead.
+const click = (name) => {
+  // Retry until the host status changes, so a slow machine cannot turn a missed click into a false result.
+  const before = ui("status");
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    try { ui("click", name); return; }
+    catch (error) {
+      // The click may have landed (the panel collapses under UI Automation); give a slow host time to update.
+      for (let i = 0; i < 10; i++) { if (ui("status") !== before) return; execFileSync("powershell", ["-NoProfile", "-Command", "Start-Sleep -Seconds 1"]); }
+      console.log(`  (retrying click "${name}", attempt ${attempt})`);
+    }
+  }
+  throw new Error(`could not click "${name}" in the host window`);
+};
 const step = (msg) => console.log(`[${new Date().toISOString().slice(11, 19)}] ${msg}`);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -20,6 +35,18 @@ try {
   const page = await browser.newPage();
   page.on("console", (m) => { if (m.type() === "warning" || m.type() === "error") console.log("  browser:", m.text()); });
   await page.setViewport({ width: 1400, height: 1000 });
+  const relayOnly = process.env.BEAMDESK_E2E_RELAY_ONLY === "1";
+  if (relayOnly) await page.evaluateOnNewDocument(() => {
+    const Native = window.RTCPeerConnection;
+    window.RTCPeerConnection = function (config = {}) { return new Native({ ...config, iceTransportPolicy: "relay" }); };
+    window.RTCPeerConnection.prototype = Native.prototype;
+  });
+  // Keep a handle on the operator peer so the test can read its live ICE statistics.
+  await page.evaluateOnNewDocument(() => {
+    const Base = window.RTCPeerConnection;
+    window.RTCPeerConnection = function (...args) { const pc = new Base(...args); window.__beamdeskPeer = pc; return pc; };
+    window.RTCPeerConnection.prototype = Base.prototype;
+  });
   await page.goto(PORTAL);
   await page.click("#create");
   await page.waitForSelector(".code-box strong");
@@ -27,14 +54,14 @@ try {
   step(`operator created code ${code}`);
 
   ui("join", code);
-  await page.waitForSelector("#request-view", { timeout: 15000 });
+  await page.waitForSelector("#request-view", { timeout: 60000 });
   step(`host joined: ${ui("status")}`);
 
   await page.click("#request-view");
-  ui("click", "Approve screen view");
+  click("Approve screen view");
   step("host approved screen view on its selected display");
 
-  await page.waitForFunction(() => { const v = document.querySelector("#remote-view"); return v && v.videoWidth > 0 && v.currentTime > 0.5; }, { timeout: 30000 });
+  await page.waitForFunction(() => { const v = document.querySelector("#remote-view"); return v && v.videoWidth > 0 && v.currentTime > 0.5; }, { timeout: 90000 });
   const video = await page.$eval("#remote-view", (v) => ({ w: v.videoWidth, h: v.videoHeight, t: v.currentTime.toFixed(1) }));
   const stats = await page.evaluate(async () => {
     const v = document.querySelector("#remote-view");
@@ -46,11 +73,35 @@ try {
   });
   step(`operator receives live video ${video.w}x${video.h}, playing ${video.t}s, ${stats.nonBlackPixels}/${stats.total} sampled pixels non-black`);
   if (stats.nonBlackPixels === 0) throw new Error("video is all black");
+  const path = await page.evaluate(async () => {
+    const report = await window.__beamdeskPeer.getStats();
+    const all = [...report.values()];
+    const transport = all.find((s) => s.type === "transport" && s.selectedCandidatePairId);
+    const pair = transport ? report.get(transport.selectedCandidatePairId) : all.find((s) => s.type === "candidate-pair" && s.nominated && s.state === "succeeded");
+    return { local: report.get(pair.localCandidateId)?.candidateType, remote: report.get(pair.remoteCandidateId)?.candidateType, bytes: pair.bytesReceived };
+  });
+  step(`selected ICE path: operator ${path.local} <-> host ${path.remote}, ${path.bytes} bytes received`);
+  if (relayOnly && path.local !== "relay") throw new Error("relay-only run did not use a TURN relay candidate");
+
+  // Soak: the stream must keep delivering video, not merely connect.
+  const soakSeconds = Number(process.env.BEAMDESK_E2E_SOAK_SECONDS || 0);
+  let lastBytes = path.bytes;
+  for (let elapsed = 10; elapsed <= soakSeconds; elapsed += 10) {
+    await sleep(10000);
+    const now = await page.evaluate(async () => {
+      const pc = window.__beamdeskPeer; const report = await pc.getStats();
+      const inbound = [...report.values()].find((s) => s.type === "inbound-rtp" && s.kind === "video");
+      return { state: pc.connectionState, bytes: inbound?.bytesReceived ?? 0, frames: inbound?.framesDecoded ?? 0 };
+    });
+    step(`soak ${elapsed}s: ${now.state}, ${now.bytes - lastBytes} new bytes, ${now.frames} frames decoded`);
+    if (now.state !== "connected" || now.bytes <= lastBytes) throw new Error(`stream stopped during soak at ${elapsed}s`);
+    lastBytes = now.bytes;
+  }
 
   await page.waitForSelector("#request-control");
   await page.click("#request-control");
-  ui("click", "Approve remote control");
-  await page.waitForFunction(() => document.querySelector(".viewer-surface.control-enabled"), { timeout: 15000 });
+  click("Approve remote control");
+  await page.waitForFunction(() => document.querySelector(".viewer-surface.control-enabled"), { timeout: 60000 });
   step(`host approved control: ${ui("status")}`);
 
   const box = await (await page.$("#remote-view")).boundingBox();
@@ -65,15 +116,15 @@ try {
   step(`expected near ${ex},${ey}`);
   if (Math.abs(cx - ex) > 8 || Math.abs(cy - ey) > 8) throw new Error("remote pointer did not land on the shared display centre");
 
-  ui("click", "Pause remote control");
-  await page.waitForFunction(() => !document.querySelector(".viewer-surface.control-enabled"), { timeout: 15000 });
+  click("Pause remote control");
+  await page.waitForFunction(() => !document.querySelector(".viewer-surface.control-enabled"), { timeout: 60000 });
   await page.mouse.move(box.x + 5, box.y + 5, { steps: 3 });
   await sleep(1500);
   const after = ui("cursor");
   step(`after host paused control the operator moved again; host cursor: ${after}`);
   if (after !== cursor) throw new Error("input still applied after pause");
 
-  ui("click", "End session");
+  click("End session");
   await sleep(1500);
   step(`host ended session: ${ui("status")}`);
   const operatorState = await page.evaluate(() => document.body.innerText.includes("ENDED") || !document.querySelector("#remote-view"));

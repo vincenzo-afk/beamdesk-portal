@@ -35,7 +35,7 @@ dotnet run --project .\BeamDesk.HostAgent\BeamDesk.HostAgent.csproj -c Release
 
 The unit tests cover input gating, sequence replay, held-key release, pointer clamping across monitors, the key allow-list, the SSE parser, the portal URL rule and the compatibility preflight. Two tests marked `Category=Desktop` capture a real frame and VP8-encode it. They need an interactive desktop, so CI skips them with `--filter "Category!=Desktop"`.
 
-Set `BEAMDESK_HOST_LOG` to a file path to record connection steps. Tokens, SDP and input contents are never logged.
+Set `BEAMDESK_HOST_LOG` to a file path to record connection steps. Add `BEAMDESK_HOST_LOG_VERBOSE=1` for SIPSorcery's ICE/DTLS detail. Tokens, SDP and input contents are never logged. `BEAMDESK_ICE_RELAY_ONLY=1` forces relay-only ICE for TURN acceptance runs (see [scripts/turn-dev-server](../scripts/turn-dev-server/README.md)).
 
 ## End-to-end acceptance run
 
@@ -47,6 +47,6 @@ cd windows-host-agent\e2e; npm install
 node e2e.mjs ..\BeamDesk.HostAgent\bin\Release\net8.0-windows10.0.19041.0\win-x64\BeamDesk.HostAgent.exe
 ```
 
-This run moves the real mouse pointer of the PC. Set `BEAMDESK_E2E_BROWSER` if Chrome is not in its default location.
+This run moves the real mouse pointer of the PC, so don't touch the mouse while it runs. `BEAMDESK_E2E_SOAK_SECONDS` adds a stream-stability phase and `BEAMDESK_E2E_RELAY_ONLY=1` forces the browser onto TURN. Set `BEAMDESK_E2E_BROWSER` if Chrome is not in its default location.
 
 The agent must be code-signed before public distribution.

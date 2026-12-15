@@ -27,7 +27,7 @@ const peer = new RTCPeerConnection({
 
 ## Portal credential endpoint
 
-The BeamDesk portal now exposes `GET /api/sessions/:id/ice-config`. It requires the role-scoped `x-session-token`, rejects sessions before `VIEW_ACTIVE`, generates a CoTURN REST credential that expires in at most five minutes (and never after the support session), and records an audit event without exposing the shared secret. The browser consumes its `iceServers` response directly; the Linux native host converts the returned values to GStreamer `webrtcbin` TURN URIs.
+The BeamDesk portal now exposes `GET /api/sessions/:id/ice-config`. It requires the role-scoped `x-session-token`, rejects sessions before `VIEW_ACTIVE`, generates a CoTURN REST credential that expires exactly when the support session expires (never later). An earlier five-minute cap was removed after a relay-only acceptance run showed that CoTURN-style servers re-check the signed expiry on allocation and permission refreshes, so a credential shorter than the session drops a relayed stream mid-session, and records an audit event without exposing the shared secret. The browser consumes its `iceServers` response directly; the Linux native host converts the returned values to GStreamer `webrtcbin` TURN URIs.
 
 Set these server-only environment variables before enabling the endpoint in production:
 

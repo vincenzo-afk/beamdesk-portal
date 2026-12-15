@@ -25,6 +25,7 @@ public partial class MainWindow : Window
 
     public MainWindow()
     {
+        HostLogLoggerFactory.InstallIfRequested();
         InitializeComponent();
         var portalUrl = Environment.GetEnvironmentVariable("BEAMDESK_PORTAL_URL") ?? "https://your-beamdesk-portal.example/";
         if (!portalUrl.EndsWith('/')) portalUrl += "/";

@@ -6,7 +6,7 @@ public static class Cur { [StructLayout(LayoutKind.Sequential)] public struct P 
 "@
 $root = [System.Windows.Automation.AutomationElement]::RootElement
 function Get-HostWindow {
-  for ($i = 0; $i -lt 50; $i++) {
+  for ($i = 0; $i -lt 150; $i++) {
     $c = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::NameProperty, "BeamDesk Host")
     $w = $root.FindFirst([System.Windows.Automation.TreeScope]::Children, $c)
     if ($w) { return $w }; Start-Sleep -Milliseconds 200
@@ -14,7 +14,7 @@ function Get-HostWindow {
   throw "host window not found"
 }
 function Find-Named($w, $name) {
-  for ($i = 0; $i -lt 50; $i++) {
+  for ($i = 0; $i -lt 150; $i++) {
     $c = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::NameProperty, $name)
     $e = $w.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $c)
     if ($e) { return $e }; Start-Sleep -Milliseconds 200

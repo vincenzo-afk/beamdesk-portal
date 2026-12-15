@@ -48,8 +48,11 @@ public sealed class WebRtcSender : IDisposable
     public WebRtcSender(IEnumerable<IceServerConfig> iceServers, Action<OutboundSignal> send)
     {
         _send = send;
+        var relayOnly = Environment.GetEnvironmentVariable("BEAMDESK_ICE_RELAY_ONLY") == "1";
         var configuration = new RTCConfiguration
         {
+            // Acceptance switch: prove the TURN path works by refusing direct candidates.
+            iceTransportPolicy = relayOnly ? RTCIceTransportPolicy.relay : RTCIceTransportPolicy.all,
             iceServers = iceServers.SelectMany(server => server.Urls.Select(url => new RTCIceServer
             {
                 urls = url,

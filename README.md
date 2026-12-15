@@ -109,6 +109,8 @@ The Windows WPF project is in `windows-host-agent/BeamDesk.HostAgent`. Build it 
 | `BEAMDESK_TURN_URLS` | Portal deployment | Comma-separated `turn:` or `turns:` relay URLs. |
 | `BEAMDESK_TURN_SHARED_SECRET` | Portal deployment | CoTURN REST shared secret. Keep it only in the deployment secret store. |
 | `BEAMDESK_TURN_HMAC_ALGORITHM` | Portal deployment | Optional credential HMAC algorithm; defaults to `sha1`. |
+| `BEAMDESK_HOST_LOG` / `BEAMDESK_HOST_LOG_VERBOSE` | Windows host | Optional diagnostic log file; verbose adds WebRTC/ICE detail. Never records tokens, SDP or input. |
+| `BEAMDESK_ICE_RELAY_ONLY` | Windows host | Acceptance testing only: `1` refuses non-relay ICE candidates to prove the TURN path. |
 | `BEAMDESK_PORTAL_URL` | Linux/Windows host | Portal base URL. Linux rejects non-local HTTP URLs. |
 | `BEAMDESK_SESSION_ID` | Linux host | Role-scoped session identifier returned by the attended join flow. |
 | `BEAMDESK_SESSION_TOKEN` | Linux host | Role-scoped host token returned by the attended join flow. |

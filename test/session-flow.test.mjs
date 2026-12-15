@@ -319,6 +319,10 @@ test("TURN credentials are generated only after view approval and expire before 
     assert.deepEqual(ice.body.iceServers[0].urls, process.env.BEAMDESK_TURN_URLS.split(","));
     assert.match(ice.body.iceServers[0].username, /^\d+:[0-9a-f-]+:operator$/);
     assert.ok(ice.body.expiresAt <= sessions.get(created.body.sessionId).expiresAt);
+    // A relayed stream must survive TURN refreshes for the whole session, so the credential
+    // may not expire before the session does, and the signed username carries that expiry.
+    assert.equal(ice.body.expiresAt, sessions.get(created.body.sessionId).expiresAt);
+    assert.equal(Number(ice.body.iceServers[0].username.split(":")[0]), Math.floor(ice.body.expiresAt / 1000));
   } finally {
     if (oldUrls === undefined) delete process.env.BEAMDESK_TURN_URLS; else process.env.BEAMDESK_TURN_URLS = oldUrls;
     if (oldSecret === undefined) delete process.env.BEAMDESK_TURN_SHARED_SECRET; else process.env.BEAMDESK_TURN_SHARED_SECRET = oldSecret;

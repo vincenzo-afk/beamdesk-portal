@@ -3,7 +3,10 @@ import express from "express";
 import { fileURLToPath } from "node:url";
 
 export const SESSION_TTL_MS = 10 * 60 * 1000;
-export const TURN_CREDENTIAL_TTL_MS = 5 * 60 * 1000;
+// TURN relays (CoTURN use-auth-secret) re-check the signed expiry on every allocation and
+// permission refresh, so a credential shorter than the session silently drops a relayed
+// stream mid-session. Credentials therefore live exactly as long as the session, never longer.
+export const TURN_CREDENTIAL_TTL_MS = SESSION_TTL_MS;
 export const TERMINAL_SESSION_RETENTION_MS = 60 * 60 * 1000;
 export const EVENT_HEARTBEAT_MS = 25_000;
 export const EVENT_TOKEN_WINDOW_MS = 60_000;
